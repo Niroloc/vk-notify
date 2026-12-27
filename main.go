@@ -60,7 +60,48 @@ func notify(text string) {
 	}
 }
 
+// На любое сообщение боту отвечает ID чата — чтобы его можно было добавить в TG_ADMINS.
+func replyIDs() {
+	offset := 0
+	for {
+		resp, err := http.Get(fmt.Sprintf("https://api.telegram.org/bot%s/getUpdates?timeout=50&offset=%d", tgToken, offset))
+		if err != nil {
+			log.Println(err)
+			time.Sleep(5 * time.Second)
+			continue
+		}
+		var r struct {
+			Result []struct {
+				UpdateID int `json:"update_id"`
+				Message  *struct{ Chat struct{ ID int64 } }
+			}
+		}
+		err = json.NewDecoder(resp.Body).Decode(&r)
+		resp.Body.Close()
+		if err != nil {
+			log.Println(err)
+			time.Sleep(5 * time.Second)
+			continue
+		}
+		for _, u := range r.Result {
+			offset = u.UpdateID + 1
+			if u.Message == nil {
+				continue
+			}
+			id := fmt.Sprint(u.Message.Chat.ID)
+			resp, err := http.PostForm("https://api.telegram.org/bot"+tgToken+"/sendMessage",
+				url.Values{"chat_id": {id}, "text": {"Ваш ID: " + id}})
+			if err != nil {
+				log.Println(err)
+				continue
+			}
+			resp.Body.Close()
+		}
+	}
+}
+
 func main() {
+	go replyIDs()
 	for {
 		var s struct{ Key, Server, Ts string }
 		if err := vk("groups.getLongPollServer", url.Values{"group_id": {groupID}}, &s); err != nil {
